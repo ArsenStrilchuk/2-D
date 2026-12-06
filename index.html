@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AlieStore | Multi-Photo & UAH</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #f8f7ff;
+            --primary: #7c3aed;
+            --primary-soft: #ede9fe;
+            --text: #1e1b4b;
+            --radius: 32px;
+            --shadow: 0 25px 60px rgba(124, 58, 237, 0.15);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Plus Jakarta Sans', sans-serif; }
+        body { background-color: var(--bg); color: var(--text); padding-bottom: 100px; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 0 25px; }
+
+        header { display: flex; justify-content: space-between; align-items: center; padding: 30px 0; }
+        .logo { font-weight: 800; font-size: 1.8rem; color: var(--primary); letter-spacing: -1px; }
+
+        .user-avatar { 
+            width: 48px; height: 48px; border-radius: 50%; border: 2px solid var(--primary); 
+            cursor: pointer; transition: 0.4s; object-fit: cover;
+        }
+
+        .btn-base {
+            padding: 12px 24px; border-radius: 100px; font-weight: 700; cursor: pointer;
+            transition: 0.3s cubic-bezier(0.23, 1, 0.32, 1); border: none;
+        }
+        #add-product-trigger { display: none; background: var(--primary); color: white; }
+
+        /* MODALS */
+        .modal-overlay {
+            position: fixed; inset: 0; z-index: 10000;
+            background: rgba(15, 12, 41, 0.2); backdrop-filter: blur(0px);
+            display: flex; align-items: center; justify-content: center;
+            opacity: 0; visibility: hidden; transition: 0.4s;
+        }
+        .modal-overlay.active { opacity: 1; visibility: visible; backdrop-filter: blur(12px); }
+
+        .modal-content {
+            background: white; padding: 40px; border-radius: var(--radius);
+            width: 90%; max-width: 500px; position: relative;
+            transform: scale(0.8) translateY(40px); opacity: 0;
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .modal-overlay.active .modal-content { transform: scale(1) translateY(0); opacity: 1; }
+
+        .close-btn { position: absolute; top: 25px; right: 25px; cursor: pointer; color: #cbd5e1; font-size: 1.5rem; z-index: 10; }
+        .admin-modal-content { max-width: 900px; max-height: 85vh; overflow-y: auto; }
+        .admin-notice { color: #64748b; margin: 10px 0 20px; }
+        .admin-products { display: grid; gap: 12px; }
+        .admin-product-row {
+            display: grid; grid-template-columns: 72px minmax(0, 1fr) auto auto; gap: 16px; align-items: center;
+            padding: 14px; border: 1px solid #ede9fe; border-radius: 18px;
+        }
+        .admin-product-image { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; background: #f1f1f1; }
+        .admin-product-placeholder { display: grid; place-items: center; color: #94a3b8; font-size: 0.75rem; }
+        .admin-product-details { min-width: 0; }
+        .admin-product-details h3 { overflow-wrap: anywhere; }
+        .admin-product-meta { color: #64748b; font-size: 0.9rem; margin-top: 4px; }
+        .admin-product-price { color: var(--primary); font-weight: 800; white-space: nowrap; }
+        .admin-product-actions { display: flex; gap: 8px; }
+        .admin-edit-btn { background: var(--primary-soft); color: var(--primary); }
+        .admin-delete-btn { background: #fff1f2; color: #e11d48; }
+        .admin-product-actions button:disabled { cursor: wait; opacity: 0.6; }
+        @media (max-width: 600px) {
+            .admin-product-row { grid-template-columns: 56px minmax(0, 1fr); gap: 12px; }
+            .admin-product-image { width: 56px; height: 56px; }
+            .admin-product-price { grid-column: 2; }
+            .admin-product-actions { grid-column: 2; }
+            .admin-product-actions button { padding: 10px 14px; }
+        }
+
+        /* SLIDER */
+        .slider-container { position: relative; width: 100%; height: 250px; margin-bottom: 20px; overflow: hidden; border-radius: 24px; background: #eee; }
+        .slider-img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; opacity: 0; transition: opacity 0.4s; }
+        .slider-img.active { opacity: 1; position: relative; }
+        
+        .nav-btn {
+            position: absolute; top: 50%; transform: translateY(-50%);
+            background: rgba(255,255,255,0.9); border: none; width: 35px; height: 35px;
+            border-radius: 50%; cursor: pointer; font-weight: bold; z-index: 5;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+        .prev-btn { left: 10px; }
+        .next-btn { right: 10px; }
+
+        /* DESCRIPTION LOGIC */
+        .desc-container { margin: 15px 0; }
+        .desc-text { 
+            color: #64748b; line-height: 1.6; font-size: 0.95rem;
+            overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical; transition: 0.3s;
+        }
+        .desc-text.expanded { -webkit-line-clamp: unset; display: block; }
+        
+        .expand-btn {
+            background: none; border: none; color: var(--primary);
+            font-weight: 700; cursor: pointer; font-size: 0.85rem;
+            display: none; align-items: center; gap: 5px; margin-top: 8px;
+        }
+        .expand-btn svg { transition: 0.3s; width: 14px; }
+        .expand-btn.active svg { transform: rotate(180deg); }
+
+        /* FORM */
+        .input-group { margin-bottom: 20px; }
+        input, textarea {
+            width: 100%; padding: 18px; border-radius: 22px; border: 1px solid #f1f1f1;
+            background: #fcfaff; outline: none;
+        }
+
+        /* GRID */
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 30px; margin-top: 40px; }
+        .card { background: white; padding: 15px; border-radius: var(--radius); box-shadow: var(--shadow); cursor: pointer; transition: 0.4s; }
+        .card:hover { transform: translateY(-12px); }
+        .card img { width: 100%; height: 230px; object-fit: cover; border-radius: 24px; margin-bottom: 15px; }
+
+        .price { font-size: 1.5rem; font-weight: 800; color: var(--primary); }
+        .logout-link { color: #ff4757; cursor: pointer; font-weight: 700; margin-top: 25px; display: block; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div class="logo">AlieStore</div>
+        <div style="display: flex; gap: 15px; align-items: center;">
+            <button id="add-product-trigger" class="btn-base">Викласти +</button>
+            <button id="admin-panel-trigger" class="btn-base" style="background: white; border: 1px solid #e5e7eb;">Адмін-панель</button>
+            <div id="auth-zone">
+                <button class="btn-base" id="login-btn" style="background: white; border: 1px solid #e5e7eb;">Увійти</button>
+            </div>
+        </div>
+    </header>
+    <main class="grid" id="product-list"></main>
+</div>
+
+<div id="admin-panel-modal" class="modal-overlay">
+    <div class="modal-content admin-modal-content">
+        <span class="close-btn">times;</span>
+        <h2>Адмін-панель</h2>
+        <p class="admin-notice">Додавання та видалення товарів змінює дані у Firebase.</p>
+        <button id="admin-add-product" class="btn-base" style="background: var(--primary); color: white; margin-bottom: 20px;">Додати товар</button>
+        <p>Усього товарів: <strong id="admin-product-count">0</strong></p>
+        <div id="admin-products" class="admin-products" style="margin-top: 16px;"></div>
+    </div>
+</div>
+
+<div id="profile-modal" class="modal-overlay">
+    <div class="modal-content" style="text-align: center;">
+        <span class="close-btn">times;</span>
+        <img id="user-photo-large" src="" style="width: 90px; height: 90px; border-radius: 50%; margin-bottom: 15px;">
+        <h2 id="user-fullname"></h2>
+        <p id="user-email"></p>
+        <span class="logout-link" id="logout-btn">Вийти</span>
+    </div>
+</div>
+
+<div id="upload-modal" class="modal-overlay">
+    <div class="modal-content">
+        <span class="close-btn">times;</span>
+        <h2 style="margin-bottom: 25px;">Новий товар</h2>
+        <div class="input-group"><input type="text" id="p-name" placeholder="Назва"></div>
+        <div class="input-group"><textarea id="p-desc" rows="3" placeholder="Опис..."></textarea></div>
+        <div style="display: flex; gap: 15px;" class="input-group">
+            <input type="number" id="p-price" placeholder="Ціна (грн)">
+            <input type="text" id="p-diff" placeholder="Складність">
+        </div>
+        <div class="input-group">
+            <label style="font-size: 0.8rem; color: #64748b; margin-left: 10px;">Посилання на фото (кожне з нового рядка):</label>
+            <textarea id="p-image-urls" rows="3" placeholder="https://example.com/photo.jpg"></textarea>
+        </div>
+        <button class="btn-base" id="submit-product" style="background: var(--primary); color: white; width: 100%; padding: 18px;">Опублікувати</button>
+    </div>
+</div>
+
+<div id="edit-product-modal" class="modal-overlay">
+    <div class="modal-content">
+        <span class="close-btn">times;</span>
+        <h2 style="margin-bottom: 25px;">Редагувати товар</h2>
+        <div class="input-group"><input type="text" id="edit-p-name" placeholder="Назва"></div>
+        <div class="input-group"><textarea id="edit-p-desc" rows="3" placeholder="Опис..."></textarea></div>
+        <div style="display: flex; gap: 15px;" class="input-group">
+            <input type="number" id="edit-p-price" placeholder="Ціна (грн)">
+            <input type="text" id="edit-p-diff" placeholder="Складність">
+        </div>
+        <div class="input-group">
+            <label style="font-size: 0.8rem; color: #64748b; margin-left: 10px;">Нові посилання замінять поточні (кожне з нового рядка):</label>
+            <textarea id="edit-p-image-urls" rows="3" placeholder="https://example.com/photo.jpg"></textarea>
+        </div>
+        <div class="input-group">
+            <label style="display: flex; align-items: center; gap: 10px; color: #64748b;">
+                <input type="checkbox" id="edit-clear-photos" style="width: auto;">
+                Видалити поточні фото, якщо нові не вибрані
+            </label>
+        </div>
+        <p id="edit-photo-status" class="admin-notice"></p>
+        <button class="btn-base" id="save-product-changes" style="background: var(--primary); color: white; width: 100%; padding: 18px;">Зберегти зміни</button>
+    </div>
+</div>
+
+<div id="product-modal" class="modal-overlay">
+    <div class="modal-content">
+        <span class="close-btn">times;</span>
+        <div class="slider-container" id="modal-slider">
+            <button class="nav-btn prev-btn" id="prev-slide">❮</button>
+            <button class="nav-btn next-btn" id="next-slide">❯</button>
+        </div>
+        <h2 id="modal-title" style="font-weight: 800;"></h2>
+        
+        <div class="desc-container">
+            <p id="modal-desc" class="desc-text"></p>
+            <button id="toggle-desc" class="expand-btn">
+                <span>Більше</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </button>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 25px;">
+            <span id="modal-price" class="price"></span>
+            <button class="btn-base" id="buy-tg" style="background: var(--primary); color: white; padding: 15px 40px;">Придбати</button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+    import { getFirestore, collection, addDoc, getDocs, deleteDoc, updateDoc, doc, getDoc, setDoc, query, orderBy } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyAkuZdJBlBDjAT16GF7d5LhoCJgwxWrMOQ",
+        authDomain: "unis2bit-abd07.firebaseapp.com",
+        projectId: "unis2bit-abd07",
+        storageBucket: "unis2bit-abd07.firebasestorage.app",
+        messagingSenderId: "96661094405",
+        appId: "1:96661094405:web:b7a321be8a2ca9425a5c6c"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+    let editingProductId = null;
+
+    function openModal(id) { document.getElementById(id).classList.add('active'); }
+    function closeModal() { document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('active')); }
+    document.querySelectorAll('.close-btn').forEach(btn => btn.onclick = closeModal);
+    window.onclick = (e) => { if(e.target.classList.contains('modal-overlay')) closeModal(); }
+
+    function getProductPhotos(product) {
+        const photos = (product.images && product.images.length > 0)
+            ? product.images
+            : [product.imageUrl];
+        return photos.filter(url => typeof url === 'string' && url.trim());
+    }
+
+    function parseProductPhotoUrls(value) {
+        const urls = value.split(/[\n,]+/).map(url => url.trim()).filter(Boolean);
+        return urls.map(url => {
+            let parsedUrl;
+            try {
+                parsedUrl = new URL(url);
+            } catch {
+                throw new Error(`Некоректне посилання на фото: ${url}`);
+            }
+            if (parsedUrl.protocol !== 'https:') {
+                throw new Error("Посилання на фото мають починатися з https://.");
+            }
+            return parsedUrl.href;
+        });
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+        if (user) {
+            const userRef = doc(db, "users", user.uid);
+            const userSnap = await getDoc(userRef);
+            let role = userSnap.exists() ? userSnap.data().role : "user";
+            if (!userSnap.exists()) await setDoc(userRef, { name: user.displayName, email: user.email, role: "user", photo: user.photoURL });
+
+            document.getElementById('auth-zone').innerHTML = `<img src="${user.photoURL}" class="user-avatar" id="avatar-btn">`;
+            document.getElementById('avatar-btn').onclick = () => {
+                document.getElementById('user-photo-large').src = user.photoURL;
+                document.getElementById('user-fullname').innerText = user.displayName;
+                document.getElementById('user-email').innerText = user.email;
+                openModal('profile-modal');
+            };
+            if (role === "Owner") document.getElementById('add-product-trigger').style.display = 'block';
+        }
+        loadProducts();
+    });
+
+    document.getElementById('login-btn').onclick = () => signInWithPopup(auth, provider);
+    document.getElementById('logout-btn').onclick = () => signOut(auth).then(() => location.reload());
+    document.getElementById('add-product-trigger').onclick = () => openModal('upload-modal');
+    document.getElementById('admin-panel-trigger').onclick = () => openModal('admin-panel-modal');
+    document.getElementById('admin-add-product').onclick = () => {
+        closeModal();
+        openModal('upload-modal');
+    };
+
+    document.getElementById('submit-product').onclick = async () => {
+        const btn = document.getElementById('submit-product');
+        const name = document.getElementById('p-name').value.trim();
+        const price = document.getElementById('p-price').value;
+        let photoUrls;
+
+        try {
+            photoUrls = parseProductPhotoUrls(document.getElementById('p-image-urls').value);
+        } catch (error) {
+            return alert(error.message);
+        }
+        if (photoUrls.length === 0 || !name || !price) return alert("Заповни назву, ціну та додай хоча б одне посилання на фото.");
+        btn.innerText = "Збереження...";
+        btn.disabled = true;
+
+        try {
+            await addDoc(collection(db, "products"), {
+                name, price,
+                desc: document.getElementById('p-desc').value || "",
+                diff: document.getElementById('p-diff').value || "",
+                images: photoUrls,
+                createdAt: new Date()
+            });
+            location.reload();
+        } catch (error) {
+            console.error("Не вдалося додати товар:", error);
+            alert(`Не вдалося додати товар: ${error.message}`);
+        } finally {
+            btn.innerText = "Опублікувати";
+            btn.disabled = false;
+        }
+    };
+
+    document.getElementById('save-product-changes').onclick = async () => {
+        const btn = document.getElementById('save-product-changes');
+        const name = document.getElementById('edit-p-name').value.trim();
+        const price = document.getElementById('edit-p-price').value;
+        const clearPhotos = document.getElementById('edit-clear-photos').checked;
+        let photoUrls;
+
+        try {
+            photoUrls = parseProductPhotoUrls(document.getElementById('edit-p-image-urls').value);
+        } catch (error) {
+            return alert(error.message);
+        }
+
+        if (!editingProductId) return alert("Спочатку вибери товар для редагування.");
+        if (!name || !price) return alert("Вкажи назву та ціну.");
+
+        btn.innerText = "Збереження...";
+        btn.disabled = true;
+        const updates = {
+            name,
+            price,
+            desc: document.getElementById('edit-p-desc').value || "",
+            diff: document.getElementById('edit-p-diff').value || ""
+        };
+
+        try {
+            if (photoUrls.length > 0) {
+                updates.images = photoUrls;
+                updates.imageUrl = "";
+            } else if (clearPhotos) {
+                updates.images = [];
+                updates.imageUrl = "";
+            }
+            await updateDoc(doc(db, "products", editingProductId), updates);
+            editingProductId = null;
+            closeModal();
+            await loadProducts();
+            openModal('admin-panel-modal');
+        } catch (error) {
+            console.error("Не вдалося оновити товар:", error);
+            alert(`Не вдалося оновити товар: ${error.message}`);
+        } finally {
+            btn.innerText = "Зберегти зміни";
+            btn.disabled = false;
+        }
+    };
+
+    async function loadProducts() {
+        const q = query(collection(db, "products"), orderBy("createdAt", "desc"));
+        const snap = await getDocs(q);
+        const list = document.getElementById('product-list');
+        list.innerHTML = "";
+        renderAdminProducts(snap.docs);
+        snap.forEach(doc => {
+            const p = doc.data();
+            const card = document.createElement('div');
+            card.className = 'card';
+            const imgUrl = getProductPhotos(p)[0];
+            if (imgUrl) {
+                const image = document.createElement('img');
+                image.src = imgUrl;
+                image.alt = p.name || '';
+                card.appendChild(image);
+            }
+            const title = document.createElement('h3');
+            title.innerText = p.name || '';
+            card.appendChild(title);
+            const price = document.createElement('span');
+            price.className = 'price';
+            price.innerText = `${p.price} грн`;
+            card.appendChild(price);
+            card.onclick = () => setupSlider(p);
+            list.appendChild(card);
+        });
+    }
+
+    function openEditProduct(productId, product) {
+        editingProductId = productId;
+        document.getElementById('edit-p-name').value = product.name || "";
+        document.getElementById('edit-p-price').value = product.price == null ? "" : product.price;
+        document.getElementById('edit-p-desc').value = product.desc || "";
+        document.getElementById('edit-p-diff').value = product.diff || "";
+        document.getElementById('edit-p-image-urls').value = "";
+        document.getElementById('edit-clear-photos').checked = false;
+        document.getElementById('edit-photo-status').innerText = `Поточних фото: ${getProductPhotos(product).length}. Залиш поле посилань порожнім, щоб зберегти їх.`;
+        closeModal();
+        openModal('edit-product-modal');
+    }
+
+    function renderAdminProducts(documents) {
+        const list = document.getElementById('admin-products');
+        list.innerHTML = "";
+        document.getElementById('admin-product-count').innerText = documents.length;
+
+        if (documents.length === 0) {
+            list.innerText = "Товарів поки немає.";
+            return;
+        }
+
+        documents.forEach(productDocument => {
+            const product = productDocument.data();
+            const photos = getProductPhotos(product);
+            const row = document.createElement('article');
+            row.className = 'admin-product-row';
+
+            const image = document.createElement(photos[0] ? 'img' : 'div');
+            image.className = `admin-product-image${photos[0] ? '' : ' admin-product-placeholder'}`;
+            if (photos[0]) {
+                image.src = photos[0];
+                image.alt = product.name || '';
+            } else {
+                image.innerText = 'Без фото';
+            }
+
+            const details = document.createElement('div');
+            details.className = 'admin-product-details';
+            const title = document.createElement('h3');
+            title.innerText = product.name || 'Без назви';
+            const meta = document.createElement('p');
+            meta.className = 'admin-product-meta';
+            meta.innerText = `${product.diff || 'Складність не вказана'} · ${photos.length} фото`;
+            details.append(title, meta);
+
+            const price = document.createElement('span');
+            price.className = 'admin-product-price';
+            price.innerText = `${product.price || '—'} грн`;
+            const actions = document.createElement('div');
+            actions.className = 'admin-product-actions';
+            const editButton = document.createElement('button');
+            editButton.className = 'btn-base admin-edit-btn';
+            editButton.innerText = 'Змінити';
+            editButton.onclick = () => openEditProduct(productDocument.id, product);
+
+            const deleteButton = document.createElement('button');
+            deleteButton.className = 'btn-base admin-delete-btn';
+            deleteButton.innerText = 'Видалити';
+            deleteButton.onclick = async () => {
+                if (!window.confirm(`Видалити товар "${product.name || 'Без назви'}"? Цю дію не можна скасувати.`)) return;
+                deleteButton.disabled = true;
+                try {
+                    await deleteDoc(doc(db, "products", productDocument.id));
+                    await loadProducts();
+                } catch (error) {
+                    console.error("Не вдалося видалити товар:", error);
+                    alert(`Не вдалося видалити товар: ${error.message}`);
+                    deleteButton.disabled = false;
+                }
+            };
+            actions.append(editButton, deleteButton);
+
+            row.append(image, details, price, actions);
+            list.appendChild(row);
+        });
+    }
+
+    function setupSlider(p) {
+        const container = document.getElementById('modal-slider');
+        const prevBtn = document.getElementById('prev-slide');
+        const nextBtn = document.getElementById('next-slide');
+        
+        container.querySelectorAll('.slider-img').forEach(img => img.remove());
+        const photos = getProductPhotos(p);
+        
+        photos.forEach((url, index) => {
+            if(!url) return;
+            const img = document.createElement('img');
+            img.src = url;
+            img.className = 'slider-img' + (index === 0 ? ' active' : '');
+            container.appendChild(img);
+        });
+
+        const slides = container.querySelectorAll('.slider-img');
+        let currentIdx = 0;
+
+        prevBtn.style.display = nextBtn.style.display = slides.length > 1 ? 'block' : 'none';
+
+        if (slides.length > 1) {
+            nextBtn.onclick = (e) => { e.stopPropagation(); slides[currentIdx].classList.remove('active'); currentIdx = (currentIdx + 1) % slides.length; slides[currentIdx].classList.add('active'); };
+            prevBtn.onclick = (e) => { e.stopPropagation(); slides[currentIdx].classList.remove('active'); currentIdx = (currentIdx - 1 + slides.length) % slides.length; slides[currentIdx].classList.add('active'); };
+        }
+
+        // DESCRIPTION
+        const descEl = document.getElementById('modal-desc');
+        const toggleBtn = document.getElementById('toggle-desc');
+        descEl.innerText = p.desc || "";
+        descEl.classList.remove('expanded');
+        toggleBtn.classList.remove('active');
+        toggleBtn.querySelector('span').innerText = "Більше";
+
+        setTimeout(() => {
+            if (descEl.scrollHeight > descEl.clientHeight) toggleBtn.style.display = 'flex';
+            else toggleBtn.style.display = 'none';
+        }, 50);
+
+        toggleBtn.onclick = () => {
+            const isExp = descEl.classList.toggle('expanded');
+            toggleBtn.classList.toggle('active');
+            toggleBtn.querySelector('span').innerText = isExp ? "Менше" : "Більше";
+        };
+
+        document.getElementById('modal-title').innerText = p.name;
+        document.getElementById('modal-price').innerText = p.price + ' грн';
+        document.getElementById('buy-tg').onclick = () => window.location.href = 'https://t.me/douf9ffo';
+        openModal('product-modal');
+    }
+</script>
+</body>
+</html>
